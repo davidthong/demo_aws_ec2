@@ -1,0 +1,12 @@
+{% for node in aap_nodes %}
+[{{ node.role }}]
+{% for instance in lab_instances.instances %}
+{% if instance.tags.Name | default('') == node.name %}
+{{ instance.private_ip_address }}
+{% endif %}
+{% endfor %}
+
+{% endfor %}
+[all:vars]
+ansible_user=ec2-user
+ansible_become=true

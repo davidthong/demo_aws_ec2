@@ -1,0 +1,126 @@
+---
+- name: Provision AAP 2.5 AWS lab
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars/ec2.yml
+  tasks:
+    - name: Validate AWS authentication
+      amazon.aws.aws_caller_info:
+        region: "{{ aws_region }}"
+      register: aws_identity
+
+    - name: Display AWS account
+      ansible.builtin.debug:
+        msg: "AWS account: {{ aws_identity.account }}"
+
+    - name: Discover subnet
+      amazon.aws.ec2_vpc_subnet_info:
+        region: "{{ aws_region }}"
+        subnet_ids: ["{{ aws_subnet_id }}"]
+      register: subnet_info
+
+    - name: Validate subnet belongs to VPC
+      ansible.builtin.assert:
+        that:
+          - subnet_info.subnets | length == 1
+          - subnet_info.subnets[0].vpc_id == aws_vpc_id
+
+    - name: Discover security group
+      amazon.aws.ec2_security_group_info:
+        region: "{{ aws_region }}"
+        group_ids: ["{{ aws_security_group_id }}"]
+      register: sg_info
+
+    - name: Validate security group belongs to VPC
+      ansible.builtin.assert:
+        that:
+          - sg_info.security_groups | length == 1
+          - sg_info.security_groups[0].vpc_id == aws_vpc_id
+
+    - name: Retrieve AMI information
+      amazon.aws.ec2_ami_info:
+        region: "{{ aws_region }}"
+        image_ids: ["{{ aws_ami_id }}"]
+      register: ami_info
+
+    - name: Validate AMI
+      ansible.builtin.assert:
+        that:
+          - ami_info.images | length == 1
+          - ami_info.images[0].architecture == 'x86_64'
+          - ami_info.images[0].root_device_type == 'ebs'
+
+    - name: Provision AAP EC2 instances
+      amazon.aws.ec2_instance:
+        name: "{{ item.name }}"
+        region: "{{ aws_region }}"
+        image_id: "{{ aws_ami_id }}"
+        instance_type: "{{ ec2_tshirt_sizes[item.size].instance_type }}"
+        vpc_subnet_id: "{{ aws_subnet_id }}"
+        key_name: "{{ aws_key_name }}"
+        security_groups: ["{{ aws_security_group_id }}"]
+        network:
+          assign_public_ip: false
+        volumes:
+          - device_name: "{{ ami_info.images[0].root_device_name }}"
+            ebs:
+              volume_type: gp3
+              volume_size: "{{ item.volume_size | default(ec2_tshirt_sizes[item.size].volume_size) }}"
+              encrypted: true
+              delete_on_termination: true
+              iops: 3000
+              throughput: 125
+        metadata_options:
+          http_tokens: required
+          http_endpoint: enabled
+        cpu_credit_specification: standard
+        state: running
+        wait: true
+        wait_timeout: 600
+        filters:
+          'tag:Name': "{{ item.name }}"
+          'tag:Lab': "{{ lab_name }}"
+          instance-state-name: [pending, running, stopping, stopped]
+        purge_tags: false
+        tags:
+          Name: "{{ item.name }}"
+          Lab: "{{ lab_name }}"
+          Environment: "{{ environment }}"
+          Role: "{{ item.role }}"
+          ManagedBy: Ansible
+          Application: AAP
+          Version: '2.5'
+      loop: "{{ aap_nodes }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Discover provisioned lab instances
+      amazon.aws.ec2_instance_info:
+        region: "{{ aws_region }}"
+        filters:
+          'tag:Lab': "{{ lab_name }}"
+          instance-state-name: [running]
+      register: lab_instances
+
+    - name: Validate one running instance per expected node
+      ansible.builtin.assert:
+        that:
+          - (lab_instances.instances | selectattr('tags.Name', 'defined') | selectattr('tags.Name', 'equalto', item.name) | list | length) == 1
+      loop: "{{ aap_nodes }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Generate base AAP inventory
+      ansible.builtin.template:
+        src: templates/inventory.j2
+        dest: /tmp/aap25-inventory
+        mode: '0600'
+
+    - name: Publish inventory as AAP workflow artifact
+      ansible.builtin.set_stats:
+        data:
+          aap_inventory: "{{ lookup('ansible.builtin.template', 'templates/inventory.j2') }}"
+          aap_ec2_instances: "{{ lab_instances.instances }}"
+        per_host: false

@@ -1,0 +1,21 @@
+---
+aws_region: us-east-1
+aws_vpc_id: vpc-xxxxxxxx
+aws_subnet_id: subnet-xxxxxxxx
+aws_security_group_id: sg-xxxxxxxx
+aws_ami_id: ami-xxxxxxxx
+aws_key_name: aap-lab-key
+lab_name: aap25-lab
+environment: lab
+
+ec2_tshirt_sizes:
+  small: {instance_type: t3.large, volume_size: 60}
+  medium: {instance_type: t3.xlarge, volume_size: 80}
+  large: {instance_type: t3.2xlarge, volume_size: 160}
+
+aap_nodes:
+  - {name: aap25-controller, role: automationcontroller, size: medium, volume_size: 80}
+  - {name: aap25-hub, role: automationhub, size: medium, volume_size: 100}
+  - {name: aap25-gateway, role: automationgateway, size: medium, volume_size: 80}
+  - {name: aap25-eda, role: automationedacontroller, size: medium, volume_size: 80}
+  - {name: aap25-db, role: database, size: medium, volume_size: 120}
