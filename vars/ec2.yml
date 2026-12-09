@@ -1,10 +1,16 @@
 ---
 aws_region: us-east-1
-aws_vpc_id: vpc-xxxxxxxx
-aws_subnet_id: subnet-xxxxxxxx
-aws_security_group_id: sg-xxxxxxxx
-aws_ami_id: ami-xxxxxxxx
+aws_vpc_cidr: 10.100.0.0/16
+aws_subnet_cidr: 10.100.1.0/24
+aws_availability_zone: us-east-1a
+# Required: replace with your home/EE public egress IPv4 /32.
+trusted_admin_cidr: ''
 aws_key_name: aap-lab-key
+# Optional: supply your existing SSH PUBLIC key to import into AWS.
+aws_ssh_public_key: ''
+rhel_release: '8.10'
+# Optional pin for reproducible new launches; blank selects newest PAYG AMI.
+aws_ami_id_override: ''
 lab_name: aap25-lab
 environment: lab
 

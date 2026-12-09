@@ -2,7 +2,7 @@
 [{{ node.role }}]
 {% for instance in lab_instances.instances %}
 {% if instance.tags.Name | default('') == node.name %}
-{{ instance.private_ip_address }}
+{{ instance.private_dns_name }} ansible_host={{ instance.public_ip_address }} private_ip={{ instance.private_ip_address }}
 {% endif %}
 {% endfor %}
 

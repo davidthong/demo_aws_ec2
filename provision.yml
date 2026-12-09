@@ -15,56 +15,183 @@
       ansible.builtin.debug:
         msg: "AWS account: {{ aws_identity.account }}"
 
-    - name: Discover subnet
-      amazon.aws.ec2_vpc_subnet_info:
-        region: "{{ aws_region }}"
-        subnet_ids: ["{{ aws_subnet_id }}"]
-      register: subnet_info
-
-    - name: Validate subnet belongs to VPC
+    - name: Validate trusted admin CIDR before creating resources
       ansible.builtin.assert:
         that:
-          - subnet_info.subnets | length == 1
-          - subnet_info.subnets[0].vpc_id == aws_vpc_id
+          - trusted_admin_cidr is match('^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/32$')
+          - trusted_admin_cidr != '0.0.0.0/32'
+        fail_msg: Set trusted_admin_cidr to your trusted public IPv4 address with /32.
 
-    - name: Discover security group
-      amazon.aws.ec2_security_group_info:
-        region: "{{ aws_region }}"
-        group_ids: ["{{ aws_security_group_id }}"]
-      register: sg_info
-
-    - name: Validate security group belongs to VPC
-      ansible.builtin.assert:
-        that:
-          - sg_info.security_groups | length == 1
-          - sg_info.security_groups[0].vpc_id == aws_vpc_id
-
-    - name: Retrieve AMI information
+    - name: Discover official RHEL PAYG AMIs
       amazon.aws.ec2_ami_info:
         region: "{{ aws_region }}"
-        image_ids: ["{{ aws_ami_id }}"]
+        owners: ['309956199498']
+        filters:
+          name: "RHEL-{{ rhel_release }}*_HVM-*-x86_64-*-Hourly*-GP*"
+          architecture: x86_64
+          state: available
+          root-device-type: ebs
+          virtualization-type: hvm
       register: ami_info
+      when: aws_ami_id_override | length == 0
 
-    - name: Validate AMI
+    - name: Verify a matching AMI exists
+      ansible.builtin.assert:
+        that: ami_info.images | length > 0
+        fail_msg: No matching official RHEL PAYG AMI found in this region.
+      when: aws_ami_id_override | length == 0
+
+    - name: Select latest AMI by creation date
+      ansible.builtin.set_fact:
+        selected_ami_id: "{{ (ami_info.images | sort(attribute='creation_date') | last).image_id }}"
+      when: aws_ami_id_override | length == 0
+
+    - name: Apply explicit AMI override
+      ansible.builtin.set_fact:
+        selected_ami_id: "{{ aws_ami_id_override }}"
+      when: aws_ami_id_override | length > 0
+
+    - name: Retrieve selected AMI details
+      amazon.aws.ec2_ami_info:
+        region: "{{ aws_region }}"
+        owners: ['309956199498']
+        image_ids: ["{{ selected_ami_id }}"]
+      register: selected_image
+
+    - name: Validate selected image
       ansible.builtin.assert:
         that:
-          - ami_info.images | length == 1
-          - ami_info.images[0].architecture == 'x86_64'
-          - ami_info.images[0].root_device_type == 'ebs'
+          - selected_image.images | length == 1
+          - selected_image.images[0].architecture == 'x86_64'
+          - selected_image.images[0].root_device_type == 'ebs'
+          - selected_image.images[0].state == 'available'
+
+    - name: Display selected AMI
+      ansible.builtin.debug:
+        msg: "{{ selected_image.images[0].name }} ({{ selected_ami_id }})"
+
+    - name: Import existing SSH public key if supplied
+      amazon.aws.ec2_key:
+        region: "{{ aws_region }}"
+        name: "{{ aws_key_name }}"
+        key_material: "{{ aws_ssh_public_key }}"
+        force: false
+        state: present
+      when: aws_ssh_public_key | length > 0
+
+    - name: Verify EC2 key pair exists
+      amazon.aws.ec2_key_info:
+        region: "{{ aws_region }}"
+        filters:
+          key-name: "{{ aws_key_name }}"
+      register: key_info
+
+    - name: Require existing key pair
+      ansible.builtin.assert:
+        that: key_info.keypairs | length == 1
+        fail_msg: Create the key pair in AWS or supply aws_ssh_public_key.
+
+    - name: Create lab VPC
+      amazon.aws.ec2_vpc_net:
+        region: "{{ aws_region }}"
+        name: "{{ lab_name }}-vpc"
+        cidr_block: "{{ aws_vpc_cidr }}"
+        dns_support: true
+        dns_hostnames: true
+        state: present
+        tags:
+          Lab: "{{ lab_name }}"
+          ManagedBy: Ansible
+      register: lab_vpc
+
+    - name: Create lab subnet
+      amazon.aws.ec2_vpc_subnet:
+        region: "{{ aws_region }}"
+        vpc_id: "{{ lab_vpc.vpc.id }}"
+        cidr: "{{ aws_subnet_cidr }}"
+        az: "{{ aws_availability_zone }}"
+        map_public: false
+        state: present
+        tags:
+          Name: "{{ lab_name }}-subnet"
+          Lab: "{{ lab_name }}"
+          ManagedBy: Ansible
+      register: lab_subnet
+
+    - name: Create internet gateway
+      amazon.aws.ec2_vpc_igw:
+        region: "{{ aws_region }}"
+        vpc_id: "{{ lab_vpc.vpc.id }}"
+        state: present
+        tags:
+          Name: "{{ lab_name }}-igw"
+          Lab: "{{ lab_name }}"
+          ManagedBy: Ansible
+      register: lab_igw
+
+    - name: Create public route table
+      amazon.aws.ec2_vpc_route_table:
+        region: "{{ aws_region }}"
+        vpc_id: "{{ lab_vpc.vpc.id }}"
+        subnets: ["{{ lab_subnet.subnet.id }}"]
+        routes:
+          - dest: 0.0.0.0/0
+            gateway_id: "{{ lab_igw.gateway_id }}"
+        tags:
+          Name: "{{ lab_name }}-public-rt"
+          Lab: "{{ lab_name }}"
+          ManagedBy: Ansible
+        state: present
+
+    - name: Create lab security group
+      amazon.aws.ec2_security_group:
+        region: "{{ aws_region }}"
+        vpc_id: "{{ lab_vpc.vpc.id }}"
+        name: "{{ lab_name }}-sg"
+        description: AAP lab internal traffic and trusted administration
+        rules:
+          - proto: all
+            cidr_ip: "{{ aws_subnet_cidr }}"
+          - proto: tcp
+            ports: [22, 443]
+            cidr_ip: "{{ trusted_admin_cidr }}"
+        rules_egress:
+          - proto: all
+            cidr_ip: 0.0.0.0/0
+        tags:
+          Lab: "{{ lab_name }}"
+          ManagedBy: Ansible
+        state: present
+      register: lab_sg
+
+    - name: Discover existing instances before launch
+      amazon.aws.ec2_instance_info:
+        region: "{{ aws_region }}"
+        filters:
+          'tag:Lab': "{{ lab_name }}"
+          vpc-id: "{{ lab_vpc.vpc.id }}"
+          instance-state-name: [pending, running, stopping, stopped]
+      register: existing_lab
+
+    - name: Reject duplicate nodes before provisioning
+      ansible.builtin.assert:
+        that: (existing_lab.instances | selectattr('tags.Name', 'defined') | selectattr('tags.Name', 'equalto', item.name) | list | length) <= 1
+      loop: "{{ aap_nodes }}"
 
     - name: Provision AAP EC2 instances
       amazon.aws.ec2_instance:
         name: "{{ item.name }}"
         region: "{{ aws_region }}"
-        image_id: "{{ aws_ami_id }}"
+        image_id: "{{ selected_ami_id }}"
         instance_type: "{{ ec2_tshirt_sizes[item.size].instance_type }}"
-        vpc_subnet_id: "{{ aws_subnet_id }}"
+        vpc_subnet_id: "{{ lab_subnet.subnet.id }}"
         key_name: "{{ aws_key_name }}"
-        security_groups: ["{{ aws_security_group_id }}"]
-        network:
-          assign_public_ip: false
+        network_interfaces:
+          - device_index: 0
+            assign_public_ip: true
+            groups: ["{{ lab_sg.group_id }}"]
         volumes:
-          - device_name: "{{ ami_info.images[0].root_device_name }}"
+          - device_name: "{{ selected_image.images[0].root_device_name }}"
             ebs:
               volume_type: gp3
               volume_size: "{{ item.volume_size | default(ec2_tshirt_sizes[item.size].volume_size) }}"
@@ -82,6 +209,7 @@
         filters:
           'tag:Name': "{{ item.name }}"
           'tag:Lab': "{{ lab_name }}"
+          vpc-id: "{{ lab_vpc.vpc.id }}"
           instance-state-name: [pending, running, stopping, stopped]
         purge_tags: false
         tags:
@@ -101,6 +229,7 @@
         region: "{{ aws_region }}"
         filters:
           'tag:Lab': "{{ lab_name }}"
+          vpc-id: "{{ lab_vpc.vpc.id }}"
           instance-state-name: [running]
       register: lab_instances
 
