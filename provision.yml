@@ -15,6 +15,22 @@
       ansible.builtin.debug:
         msg: "AWS account: {{ aws_identity.account }}"
 
+    - name: Discover public egress IP
+      ansible.builtin.uri:
+        url: https://checkip.amazonaws.com
+        return_content: true
+      register: public_ip
+      when: trusted_admin_cidr | length == 0
+
+    - name: Set trusted admin CIDR
+      ansible.builtin.set_fact:
+        trusted_admin_cidr: "{{ public_ip.content | trim }}/32"
+      when: trusted_admin_cidr | length == 0
+
+    - name: Display trusted admin CIDR
+      ansible.builtin.debug:
+        var: trusted_admin_cidr
+
     - name: Validate trusted admin CIDR before creating resources
       ansible.builtin.assert:
         that:
