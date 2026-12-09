@@ -6,8 +6,9 @@ aws_availability_zone: us-east-1a
 # Required: replace with your home/EE public egress IPv4 /32.
 trusted_admin_cidr: ''
 aws_key_name: aap-lab-key
-# Optional: supply your existing SSH PUBLIC key to import into AWS.
-aws_ssh_public_key: ''
+aws_ssh_public_key: "{{ lookup('ansible.builtin.file', playbook_dir + '/keys/aap-lab-key.pub') }}"
+
+
 rhel_release: '8.10'
 # Optional pin for reproducible new launches; blank selects newest PAYG AMI.
 aws_ami_id_override: ''
