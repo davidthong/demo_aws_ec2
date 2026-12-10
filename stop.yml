@@ -1,26 +1,29 @@
----
 - name: Stop AAP AWS lab
   hosts: localhost
   connection: local
   gather_facts: false
   vars_files:
-    - vars/ec2.yml
+  - vars/ec2.yml
   tasks:
-    - name: Discover running lab instances
-      amazon.aws.ec2_instance_info:
-        region: "{{ aws_region }}"
-        filters:
-          'tag:Lab': "{{ lab_name }}"
-          'tag:ManagedBy': Ansible
-          'tag:Name': "{{ aap_nodes | map(attribute='name') | list }}"
-          instance-state-name: [running]
-      register: lab_instances
+  - name: Discover running lab instances
+    amazon.aws.ec2_instance_info:
+      region: '{{ aws_region }}'
+      filters:
+        tag:Lab: '{{ lab_name }}'
+        tag:ManagedBy: Ansible
+        instance-state-name:
+        - running
+        tag:Application: AAP
+        tag:Side:
+        - source
+        - target
+    register: lab_instances
+  - name: Stop lab instances
+    amazon.aws.ec2_instance:
+      region: '{{ aws_region }}'
+      instance_ids: '{{ lab_instances.instances | map(attribute=''instance_id'') | list }}'
+      state: stopped
+      wait: true
+      wait_timeout: 600
+    when: lab_instances.instances | length > 0
 
-    - name: Stop lab instances
-      amazon.aws.ec2_instance:
-        region: "{{ aws_region }}"
-        instance_ids: "{{ lab_instances.instances | map(attribute='instance_id') | list }}"
-        state: stopped
-        wait: true
-        wait_timeout: 600
-      when: lab_instances.instances | length > 0

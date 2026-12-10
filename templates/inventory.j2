@@ -1,11 +1,14 @@
 {% for node in aap_nodes %}
-[{{ node.role }}]
-{% for instance in lab_instances.instances %}
-{% if instance.tags.Name | default('') == node.name %}
-{{ instance.private_dns_name }} ansible_host={{ instance.public_ip_address }} private_ip={{ instance.private_ip_address }}
-{% endif %}
+[{{ node.side }}_{{ node.role }}]
+{% for instance in lab_instances.instances if instance.tags.Name | default('') == node.name %}
+{{ node.name }} ansible_host={{ instance.public_ip_address }} ec2_private_ip={{ instance.private_ip_address }} ec2_private_dns={{ instance.private_dns_name }}
 {% endfor %}
-
+{% endfor %}
+{% for side in ['source', 'target'] %}
+[{{ side }}:children]
+{% for node in aap_nodes if node.side == side %}
+{{ side }}_{{ node.role }}
+{% endfor %}
 {% endfor %}
 [all:vars]
 ansible_user=ec2-user

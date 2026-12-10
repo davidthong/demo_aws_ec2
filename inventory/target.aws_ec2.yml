@@ -1,25 +1,21 @@
----
 plugin: amazon.aws.aws_ec2
-
 regions:
-  - us-east-1
-
+- us-east-1
 filters:
-  "tag:Lab": aap25-lab
+  tag:Lab: aap-migration-lab
+  tag:Side: target
   instance-state-name: running
-
 hostnames:
-  - tag:Name
-
+- tag:Name
 compose:
   ansible_host: public_ip_address
   ec2_private_ip: private_ip_address
   ec2_private_dns: private_dns_name
-  ansible_user: "'ec2-user'"
-
+  ansible_user: '''ec2-user'''
+  aap_version: tags.Version
+  aap_side: tags.Side
 keyed_groups:
-  - key: tags.Role
-    prefix: ""
-    separator: ""
-
+- key: tags.Role
+  prefix: ''
+  separator: ''
 strict: true

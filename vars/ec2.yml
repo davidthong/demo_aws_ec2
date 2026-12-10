@@ -1,28 +1,47 @@
----
 aws_region: us-east-1
-aws_vpc_cidr: 10.100.0.0/16
-aws_subnet_cidr: 10.100.1.0/24
+aws_vpc_cidr: 10.101.0.0/16
+aws_subnet_cidr: 10.101.1.0/24
 aws_availability_zone: us-east-1a
-# Required: replace with your home/EE public egress IPv4 /32.
 trusted_admin_cidr: ''
 aws_key_name: aap-lab-key
-aws_ssh_public_key: "{{ lookup('ansible.builtin.file', playbook_dir + '/keys/aap-lab-key.pub') }}"
-
-
-rhel_release: '8.10'
-# Optional pin for reproducible new launches; blank selects newest PAYG AMI.
-aws_ami_id_override: ''
-lab_name: aap25-lab
-environment: lab
-
+aws_ssh_public_key: '{{ lookup(''ansible.builtin.file'', playbook_dir + ''/keys/aap-lab-key.pub'') }}'
+lab_name: aap-migration-lab
 ec2_tshirt_sizes:
-  small: {instance_type: t3.large, volume_size: 60}
-  medium: {instance_type: t3.xlarge, volume_size: 80}
-  large: {instance_type: t3.2xlarge, volume_size: 160}
-
-aap_nodes:
-  - {name: aap25-controller, role: automationcontroller, size: medium, volume_size: 80}
-  - {name: aap25-hub, role: automationhub, size: medium, volume_size: 100}
-  - {name: aap25-gateway, role: automationgateway, size: medium, volume_size: 80}
-  - {name: aap25-eda, role: automationedacontroller, size: medium, volume_size: 80}
-  - {name: aap25-db, role: database, size: medium, volume_size: 120}
+  small:
+    instance_type: t3.large
+    volume_size: 60
+  medium:
+    instance_type: t3.xlarge
+    volume_size: 80
+  large:
+    instance_type: t3.2xlarge
+    volume_size: 160
+source_aap_version: '2.5'
+target_aap_version: '2.7'
+lab_environment: lab
+aap_rhel_map:
+  '2.5': '8.10'
+  '2.6': '9'
+  '2.7': '10'
+aws_ami_overrides: {}
+aap_node_profiles:
+- component: controller
+  role: automationcontroller
+  size: medium
+  volume_size: 80
+- component: hub
+  role: automationhub
+  size: medium
+  volume_size: 100
+- component: gateway
+  role: automationgateway
+  size: medium
+  volume_size: 80
+- component: eda
+  role: automationedacontroller
+  size: medium
+  volume_size: 80
+- component: db
+  role: database
+  size: medium
+  volume_size: 120
