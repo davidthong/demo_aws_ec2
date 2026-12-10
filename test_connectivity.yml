@@ -1,19 +1,47 @@
 ---
 - name: Validate connectivity to AAP lab nodes
   hosts: all
-  gather_facts: true
+  gather_facts: false
   become: true
 
+  vars:
+    aap_rhel_map:
+      "2.5": "8"
+      "2.6": "9"
+      "2.7": "10"
+
   tasks:
+    - name: Wait for SSH connectivity
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+        sleep: 10
+
+    - name: Gather system facts
+      ansible.builtin.setup:
+
     - name: Test connectivity
       ansible.builtin.ping:
+
+    - name: Validate AAP version metadata
+      ansible.builtin.assert:
+        that:
+          - aap_version is defined
+          - aap_version | string in aap_rhel_map
+          - aap_side in ['source', 'target']
+
+    - name: Determine expected RHEL version
+      ansible.builtin.set_fact:
+        expected_rhel: "{{ aap_rhel_map[aap_version | string] }}"
 
     - name: Display node information
       ansible.builtin.debug:
         msg:
           hostname: "{{ ansible_fqdn }}"
+          side: "{{ aap_side }}"
+          aap_version: "{{ aap_version }}"
           os: "{{ ansible_distribution }}"
           version: "{{ ansible_distribution_version }}"
+          expected_rhel: "{{ expected_rhel }}"
           private_ip: "{{ ec2_private_ip }}"
           public_ip: "{{ ansible_host }}"
           private_dns: "{{ ec2_private_dns }}"
@@ -24,4 +52,10 @@
       ansible.builtin.assert:
         that:
           - ansible_distribution == 'RedHat'
-          - ansible_distribution_major_version == '8'
+          - ansible_distribution_major_version == expected_rhel
+        success_msg: >-
+          {{ inventory_hostname }} is running the correct
+          RHEL version for AAP {{ aap_version }}.
+        fail_msg: >-
+          Expected RHEL {{ expected_rhel }},
+          but found {{ ansible_distribution_version }}.
