@@ -1,0 +1,45 @@
+---
+- name: Configure AWS dynamic inventory in AAP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    aap_organization: Default
+    aap_inventory_name: AWS - AAP 2.5 Lab
+    aap_inventory_source: AWS EC2 Discovery
+    aap_project_name: demo_aws_ec2
+    aap_aws_credential: AWS - Home Lab
+    aap_execution_environment: AWS EE
+
+  tasks:
+    - name: Create AAP inventory
+      ansible.controller.inventory:
+        name: "{{ aap_inventory_name }}"
+        organization: "{{ aap_organization }}"
+        description: Dynamic inventory for AWS AAP lab
+        state: present
+
+    - name: Configure AWS dynamic inventory source
+      ansible.controller.inventory_source:
+        name: "{{ aap_inventory_source }}"
+        inventory: "{{ aap_inventory_name }}"
+        organization: "{{ aap_organization }}"
+        source: scm
+        source_project: "{{ aap_project_name }}"
+        source_path: inventory/lab.aws_ec2.yml
+        credential: "{{ aap_aws_credential }}"
+        execution_environment: "{{ aap_execution_environment }}"
+        overwrite: true
+        overwrite_vars: true
+        update_on_launch: true
+        update_cache_timeout: 0
+        state: present
+
+    - name: Synchronize AWS dynamic inventory
+      ansible.controller.inventory_source_update:
+        name: "{{ aap_inventory_source }}"
+        inventory: "{{ aap_inventory_name }}"
+        organization: "{{ aap_organization }}"
+        wait: true
+        timeout: 600
