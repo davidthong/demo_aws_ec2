@@ -1,43 +1,61 @@
 ---
-- name: Configure AWS dynamic inventory in AAP
+- name: Configure AWS migration lab dynamic inventories
   hosts: localhost
   connection: local
   gather_facts: false
 
   vars:
     aap_organization: Default
-    aap_inventory_name: AWS - AAP 2.5 Lab
-    aap_inventory_source: AWS EC2 Discovery
     aap_project_name: aws ec2
     aap_aws_credential: AWS - Home Lab
 
-  tasks:
-    - name: Create AAP inventory
-      ansible.controller.inventory:
-        name: "{{ aap_inventory_name }}"
-        organization: "{{ aap_organization }}"
-        description: Dynamic inventory for AWS AAP lab
-        state: present
+    aap_inventories:
+      - name: AWS - AAP Migration Source
+        source: AWS EC2 Source Discovery
+        path: inventory/source.aws_ec2.yml
+        description: Source AAP migration environment
 
-    - name: Configure AWS dynamic inventory source
+      - name: AWS - AAP Migration Target
+        source: AWS EC2 Target Discovery
+        path: inventory/target.aws_ec2.yml
+        description: Target AAP migration environment
+
+  tasks:
+    - name: Create AAP inventories
+      ansible.controller.inventory:
+        name: "{{ item.name }}"
+        organization: "{{ aap_organization }}"
+        description: "{{ item.description }}"
+        state: present
+      loop: "{{ aap_inventories }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Configure AWS dynamic inventory sources
       ansible.controller.inventory_source:
-        name: "{{ aap_inventory_source }}"
-        inventory: "{{ aap_inventory_name }}"
+        name: "{{ item.source }}"
+        inventory: "{{ item.name }}"
         organization: "{{ aap_organization }}"
         source: scm
         source_project: "{{ aap_project_name }}"
-        source_path: inventory/lab.aws_ec2.yml
+        source_path: "{{ item.path }}"
         credential: "{{ aap_aws_credential }}"
         overwrite: true
         overwrite_vars: true
         update_on_launch: true
         update_cache_timeout: 0
         state: present
+      loop: "{{ aap_inventories }}"
+      loop_control:
+        label: "{{ item.source }}"
 
-    - name: Synchronize AWS dynamic inventory
+    - name: Synchronize AWS dynamic inventories
       ansible.controller.inventory_source_update:
-        name: "{{ aap_inventory_source }}"
-        inventory: "{{ aap_inventory_name }}"
+        name: "{{ item.source }}"
+        inventory: "{{ item.name }}"
         organization: "{{ aap_organization }}"
         wait: true
         timeout: 600
+      loop: "{{ aap_inventories }}"
+      loop_control:
+        label: "{{ item.name }}"
