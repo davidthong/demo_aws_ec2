@@ -8,7 +8,7 @@
     aap_organization: Default
     aap_inventory_name: AWS - AAP 2.5 Lab
     aap_inventory_source: AWS EC2 Discovery
-    aap_project_name: demo_aws_ec2
+    aap_project_name: aws ec2
     aap_aws_credential: AWS - Home Lab
 
   tasks:
