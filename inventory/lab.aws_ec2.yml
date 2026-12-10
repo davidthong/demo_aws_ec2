@@ -1,0 +1,25 @@
+---
+plugin: amazon.aws.aws_ec2
+
+regions:
+  - us-east-1
+
+filters:
+  "tag:Lab": aap25-lab
+  instance-state-name: running
+
+hostnames:
+  - tag:Name
+
+compose:
+  ansible_host: public_ip_address
+  ec2_private_ip: private_ip_address
+  ec2_private_dns: private_dns_name
+  ansible_user: "'ec2-user'"
+
+keyed_groups:
+  - key: tags.Role
+    prefix: ""
+    separator: ""
+
+strict: true
