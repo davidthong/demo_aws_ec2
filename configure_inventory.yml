@@ -10,7 +10,6 @@
     aap_inventory_source: AWS EC2 Discovery
     aap_project_name: demo_aws_ec2
     aap_aws_credential: AWS - Home Lab
-    aap_execution_environment: AWS EE
 
   tasks:
     - name: Create AAP inventory
@@ -29,7 +28,6 @@
         source_project: "{{ aap_project_name }}"
         source_path: inventory/lab.aws_ec2.yml
         credential: "{{ aap_aws_credential }}"
-        execution_environment: "{{ aap_execution_environment }}"
         overwrite: true
         overwrite_vars: true
         update_on_launch: true
